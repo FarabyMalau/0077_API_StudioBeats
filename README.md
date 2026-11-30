@@ -20,18 +20,27 @@ REST API backend untuk aplikasi **StudioBeats** (Penyewaan Alat Musik & Booking 
 
 Berikut adalah linimasa pengembangan backend proyek StudioBeats yang direkonstruksi secara riil berdasarkan riwayat git commit:
 
-### 📅 Week 9
+### 📅 Week 9 (30 November 2026)
 * **Inisialisasi & Setup Lingkungan API** ( `106a46f` , `8b1f494` , `c3f891a` , `47407b5` ): Initial commit repository, konfigurasi `package.json`, perbaikan encoding `.gitignore`, `.env.example`, koneksi pool MySQL (`config/db.js`), dan server dasar Express.js (`index.js`).
 * **Perancangan & Pembuatan Database MySQL** ( `0e001a6` ): Pembuatan skema database `db_studiobeats` (`database.sql`) dengan 6 tabel relasional (`users`, `categories`, `instruments`, `studios`, `rentals`, `studio_bookings`) beserta data awal.
 
-### 📅 Week 10
+### 📅 Week 10 
 * **Sistem Autentikasi JWT & Otorisasi Role** *(Planned)*: Implementasi endpoint `/register`, `/login`, dan `/refresh` dengan hashing `bcrypt` serta middleware verifikasi token dan peran (`admin` & `customer`).
 
-### 📅 Week 11
+### 📅 Week 11 
 * **Modul CRUDS Master Data (Kategori, Alat Musik & Studio)** *(Planned)*: Implementasi endpoint Create, Read, Update, Delete, dan Search (`?search=`) untuk `categories`, `instruments`, dan `studios`.
 
-### 📅 Week 12
+### 📅 Week 12 
 * **Modul CRUDS Transaksi (Penyewaan Alat & Booking Studio)** *(Planned)*: Implementasi endpoint CRUDS untuk transaksi `rentals` dan `studio_bookings` beserta perhitungan total biaya otomatis.
 
-### 📅 Week 13 – Week 16
-* **Pengujian Endpoint, Validasi & Finalisasi Dokumentasi** *(Planned)*: Pengujian seluruh endpoint menggunakan Postman, penyempurnaan validasi response JSON, dan kelengkapan dokumentasi README.
+### 📅 Week 13 
+* **Standarisasi Response & Penanganan Error Autentikasi** *(Planned)*: Penyempurnaan validasi token refresh, kode status HTTP, dan format response JSON konsisten untuk integrasi klien Android.
+
+### 📅 Week 14 
+* **Endpoint Profil & Ringkasan Data Pengguna** *(Planned)*: Penambahan endpoint pengelolaan data profil pengguna serta query relasi riwayat transaksi.
+
+### 📅 Week 15 
+* **Pengujian Endpoint Postman & Validasi Input** *(Planned)*: Pengujian seluruh skenario positif maupun negatif pada endpoint API menggunakan Postman.
+
+### 📅 Week 16 
+* **Audit Kesesuaian SRS & Finalisasi Dokumentasi** *(Planned)*: Pengecekan akhir seluruh spesifikasi API terhadap dokumen SRS dan finalisasi `README.md`.
