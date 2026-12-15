@@ -1,12 +1,21 @@
 const db = require('../config/db');
 
+const ALLOWED_CATEGORIES = [
+  'Instrumen Musik',
+  'Amplifier & Efek',
+  'Mikrofon & Aksesori',
+  'Audio & Mixing',
+  'Monitoring Audio',
+  'Perangkat Rekaman & Produksi'
+];
+
 // GET /api/categories?search=
 exports.getAllCategories = async (req, res) => {
   try {
     const search = req.query.search ? `%${req.query.search.trim()}%` : '%%';
     const [rows] = await db.query(
-      'SELECT * FROM categories WHERE name LIKE ? ORDER BY id DESC',
-      [search]
+      'SELECT * FROM categories WHERE name LIKE ? OR description LIKE ? ORDER BY id ASC',
+      [search, search]
     );
     return res.status(200).json({
       success: true,
@@ -23,19 +32,32 @@ exports.getAllCategories = async (req, res) => {
 exports.createCategory = async (req, res) => {
   try {
     const { name, description } = req.body;
-    if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, message: 'Nama kategori wajib diisi.' });
+    const cleanName = name ? name.trim() : '';
+
+    if (!ALLOWED_CATEGORIES.includes(cleanName)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Kategori tidak valid. Pilih salah satu dari 6 kategori standar StudioBeats.'
+      });
+    }
+
+    const [existing] = await db.query('SELECT id FROM categories WHERE name = ?', [cleanName]);
+    if (existing.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: `Kategori "${cleanName}" sudah terdaftar.`
+      });
     }
 
     const [result] = await db.query(
       'INSERT INTO categories (name, description) VALUES (?, ?)',
-      [name.trim(), description ? description.trim() : null]
+      [cleanName, description ? description.trim() : null]
     );
 
     return res.status(201).json({
       success: true,
       message: 'Kategori berhasil ditambahkan.',
-      data: { id: result.insertId, name: name.trim(), description: description || null }
+      data: { id: result.insertId, name: cleanName, description: description || null }
     });
   } catch (error) {
     console.error('Create Category Error:', error);
@@ -48,13 +70,29 @@ exports.updateCategory = async (req, res) => {
   try {
     const { id } = req.params;
     const { name, description } = req.body;
-    if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, message: 'Nama kategori wajib diisi.' });
+    const cleanName = name ? name.trim() : '';
+
+    if (!ALLOWED_CATEGORIES.includes(cleanName)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Kategori tidak valid. Pilih salah satu dari 6 kategori standar StudioBeats.'
+      });
+    }
+
+    const [duplicate] = await db.query(
+      'SELECT id FROM categories WHERE name = ? AND id != ?',
+      [cleanName, id]
+    );
+    if (duplicate.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: `Kategori "${cleanName}" sudah digunakan pada data lain.`
+      });
     }
 
     const [result] = await db.query(
       'UPDATE categories SET name = ?, description = ? WHERE id = ?',
-      [name.trim(), description ? description.trim() : null, id]
+      [cleanName, description ? description.trim() : null, id]
     );
 
     if (result.affectedRows === 0) {

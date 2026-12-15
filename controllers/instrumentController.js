@@ -8,9 +8,9 @@ exports.getAllInstruments = async (req, res) => {
       `SELECT i.*, c.name AS category_name 
        FROM instruments i 
        LEFT JOIN categories c ON i.category_id = c.id 
-       WHERE i.name LIKE ? 
+       WHERE i.name LIKE ? OR c.name LIKE ? OR i.description LIKE ?
        ORDER BY i.id DESC`,
-      [search]
+      [search, search, search]
     );
     return res.status(200).json({
       success: true,
@@ -27,16 +27,31 @@ exports.getAllInstruments = async (req, res) => {
 exports.createInstrument = async (req, res) => {
   try {
     const { category_id, name, price_per_day, stock, description } = req.body;
-    if (!category_id || !name || price_per_day == null) {
+    const price = Number(price_per_day);
+    const unitStock = stock === undefined || stock === null ? 1 : Number(stock);
+
+    if (!category_id || !name || !name.trim()) {
       return res.status(400).json({
         success: false,
-        message: 'Kategori, nama alat musik, dan tarif per hari wajib diisi.'
+        message: 'Kategori dan nama alat musik wajib diisi.'
+      });
+    }
+    if (!Number.isInteger(price) || price <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tarif sewa per hari harus berupa angka lebih dari 0.'
+      });
+    }
+    if (!Number.isInteger(unitStock) || unitStock < 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Stok unit harus berupa angka minimal 0.'
       });
     }
 
     const [result] = await db.query(
       'INSERT INTO instruments (category_id, name, price_per_day, stock, description) VALUES (?, ?, ?, ?, ?)',
-      [category_id, name.trim(), Number(price_per_day), Number(stock ?? 1), description || null]
+      [category_id, name.trim(), price, unitStock, description ? description.trim() : null]
     );
 
     return res.status(201).json({
@@ -55,16 +70,31 @@ exports.updateInstrument = async (req, res) => {
   try {
     const { id } = req.params;
     const { category_id, name, price_per_day, stock, description } = req.body;
-    if (!category_id || !name || price_per_day == null) {
+    const price = Number(price_per_day);
+    const unitStock = stock === undefined || stock === null ? 1 : Number(stock);
+
+    if (!category_id || !name || !name.trim()) {
       return res.status(400).json({
         success: false,
-        message: 'Kategori, nama alat musik, dan tarif per hari wajib diisi.'
+        message: 'Kategori dan nama alat musik wajib diisi.'
+      });
+    }
+    if (!Number.isInteger(price) || price <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Tarif sewa per hari harus berupa angka lebih dari 0.'
+      });
+    }
+    if (!Number.isInteger(unitStock) || unitStock < 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Stok unit harus berupa angka minimal 0.'
       });
     }
 
     const [result] = await db.query(
       'UPDATE instruments SET category_id = ?, name = ?, price_per_day = ?, stock = ?, description = ? WHERE id = ?',
-      [category_id, name.trim(), Number(price_per_day), Number(stock ?? 1), description || null, id]
+      [category_id, name.trim(), price, unitStock, description ? description.trim() : null, id]
     );
 
     if (result.affectedRows === 0) {
