@@ -3,6 +3,9 @@ const cors = require('cors');
 require('dotenv').config();
 const db = require('./config/db');
 
+// 1. Tambahkan import authRoutes
+const authRoutes = require('./routes/authRoutes');
+
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -22,6 +25,9 @@ app.get('/', async (req, res) => {
     });
   }
 });
+
+// 2. Daftarkan endpoint /api/auth
+app.use('/api/auth', authRoutes);
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
