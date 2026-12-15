@@ -24,11 +24,11 @@ Berikut adalah linimasa pengembangan backend proyek StudioBeats yang direkonstru
 - **Inisialisasi & Setup Lingkungan API** ( `106a46f` , `8b1f494` , `c3f891a` , `47407b5` ): Initial commit repository, konfigurasi `package.json`, perbaikan encoding `.gitignore`, `.env.example`, koneksi pool MySQL (`config/db.js`), dan server dasar Express.js (`index.js`).
 - **Perancangan & Pembuatan Database MySQL** ( `0e001a6` ): Pembuatan skema database `db_studiobeats` (`database.sql`) dengan 6 tabel relasional (`users`, `categories`, `instruments`, `studios`, `rentals`, `studio_bookings`) beserta data awal.
 
-### 📅 Week 10 (2 Desember 2026)
+### 📅 Week 10 (15 Desember 2026)
 - **Sistem Autentikasi JWT & Otorisasi Role** ( `28b3e9c` ): Implementasi endpoint `POST /api/auth/register`, `POST /api/auth/login`, dan `POST /api/auth/refresh` dengan hashing `bcryptjs`, serta middleware verifikasi JWT (`verifyToken`) dan pembatasan akses peran (`isAdmin`).
 
-### 📅 Week 11
-- **Modul CRUDS Master Data (Kategori, Alat Musik & Studio)** *(Planned)*: Implementasi endpoint Create, Read, Update, Delete, dan Search (`?search=`) untuk `categories`, `instruments`, dan `studios`.
+### 📅 Week 11 (16 Desember 2026)
+- **Modul CRUDS Master Data (Kategori, Alat Musik & Studio)** ( `4f82838` , `2e15708` , `378cc37` ): Implementasi endpoint Create, Read, Update, Delete, dan Search (`?search=`) untuk `categories`, `instruments`, dan `studios`, pembatasan serta sinkronisasi otomatis 6 kategori standar (`syncStandardCategories`), pencarian alat berdasarkan nama/jenis/kategori, dan validasi input numerik positif.
 
 ### 📅 Week 12
 - **Modul CRUDS Transaksi (Penyewaan Alat & Booking Studio)** *(Planned)*: Implementasi endpoint CRUDS untuk transaksi `rentals` dan `studio_bookings` beserta perhitungan total biaya otomatis.
