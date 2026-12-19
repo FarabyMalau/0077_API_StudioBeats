@@ -1,12 +1,12 @@
 # 0077_API_StudioBeats
 
 ## 1. Deskripsi Proyek
-REST API backend untuk aplikasi **StudioBeats** (Penyewaan Alat Musik & Booking Studio Musik) yang dibangun menggunakan Node.js, Express.js, MySQL, dan autentikasi JWT.
+REST API backend untuk aplikasi StudioBeats (Penyewaan Alat Musik & Booking Studio Musik) yang dibangun menggunakan Node.js, Express.js, MySQL, dan autentikasi JWT.
 
 ## 2. Teknologi yang Digunakan
 - **Runtime & Framework:** Node.js, Express.js
 - **Database:** MySQL (`db_studiobeats`)
-- **Keamanan & Auth:** JSON Web Token (Access & Refresh Token), bcryptjs
+- **Keamanan & Auth:** JSON Web Token (Access & Refresh Token), `bcryptjs`
 
 ## 3. Struktur Endpoint Utama
 - **Auth:** `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`
@@ -17,30 +17,22 @@ REST API backend untuk aplikasi **StudioBeats** (Penyewaan Alat Musik & Booking 
 - **Booking Studio:** `GET /api/bookings?search=`, `POST /api/bookings`, `PUT /api/bookings/:id`, `DELETE /api/bookings/:id`
 
 ## 4. Progress Mingguan (Weekly Progress)
-
 Berikut adalah linimasa pengembangan backend proyek StudioBeats yang direkonstruksi secara riil berdasarkan riwayat git commit:
 
-### 📅 Week 9 (30 November 2026)
-- **Inisialisasi & Setup Lingkungan API** ( `106a46f` , `8b1f494` , `c3f891a` , `47407b5` ): Initial commit repository, konfigurasi `package.json`, perbaikan encoding `.gitignore`, `.env.example`, koneksi pool MySQL (`config/db.js`), dan server dasar Express.js (`index.js`).
-- **Perancangan & Pembuatan Database MySQL** ( `0e001a6` ): Pembuatan skema database `db_studiobeats` (`database.sql`) dengan 6 tabel relasional (`users`, `categories`, `instruments`, `studios`, `rentals`, `studio_bookings`) beserta data awal.
-
-### 📅 Week 10 (15 Desember 2026)
-- **Sistem Autentikasi JWT & Otorisasi Role** ( `28b3e9c` ): Implementasi endpoint `POST /api/auth/register`, `POST /api/auth/login`, dan `POST /api/auth/refresh` dengan hashing `bcryptjs`, serta middleware verifikasi JWT (`verifyToken`) dan pembatasan akses peran (`isAdmin`).
-
-### 📅 Week 11 (16 Desember 2026)
-- **Modul CRUDS Master Data (Kategori, Alat Musik & Studio)** ( `4f82838` , `2e15708` , `378cc37` ): Implementasi endpoint Create, Read, Update, Delete, dan Search (`?search=`) untuk `categories`, `instruments`, dan `studios`, pembatasan serta sinkronisasi otomatis 6 kategori standar (`syncStandardCategories`), pencarian alat berdasarkan nama/jenis/kategori, dan validasi input numerik positif.
-
-### 📅 Week 12
-- **Modul CRUDS Transaksi (Penyewaan Alat & Booking Studio)** *(Planned)*: Implementasi endpoint CRUDS untuk transaksi `rentals` dan `studio_bookings` beserta perhitungan total biaya otomatis.
-
-### 📅 Week 13
-- **Standarisasi Response & Penanganan Error Autentikasi** *(Planned)*: Penyempurnaan validasi token refresh, kode status HTTP, dan format response JSON konsisten untuk integrasi klien Android.
-
-### 📅 Week 14
-- **Endpoint Profil & Ringkasan Data Pengguna** *(Planned)*: Penambahan endpoint pengelolaan data profil pengguna serta query relasi riwayat transaksi.
-
-### 📅 Week 15
-- **Pengujian Endpoint Postman & Validasi Input** *(Planned)*: Pengujian seluruh skenario positif maupun negatif pada endpoint API menggunakan Postman.
-
-### 📅 Week 16
-- **Audit Kesesuaian SRS & Finalisasi Dokumentasi** *(Planned)*: Pengecekan akhir seluruh spesifikasi API terhadap dokumen SRS dan finalisasi `README.md`.
+- **📅 Week 9 (30 November 2026)**
+  - **Inisialisasi & Setup Lingkungan API** (`106a46f`, `8b1f494`, `c3f891a`, `47407b5`): Initial commit repository, konfigurasi `package.json`, perbaikan encoding `.gitignore`, `.env.example`, koneksi pool MySQL (`config/db.js`), dan server dasar Express.js (`index.js`).
+  - **Perancangan & Pembuatan Database MySQL** (`0e001a6`): Pembuatan skema database `db_studiobeats` (`database.sql`) dengan 6 tabel relasional (`users`, `categories`, `instruments`, `studios`, `rentals`, `studio_bookings`) beserta data awal.
+- **📅 Week 10 (15 Desember 2026)**
+  - **Sistem Autentikasi JWT & Otorisasi Role** (`28b3e9c`): Implementasi endpoint `POST /api/auth/register`, `POST /api/auth/login`, dan `POST /api/auth/refresh` dengan hashing `bcryptjs`, serta middleware verifikasi JWT (`verifyToken`) dan pembatasan akses peran (`isAdmin`).
+- **📅 Week 11 (16 Desember 2026)**
+  - **Modul CRUDS Master Data (Kategori, Alat Musik & Studio)** (`4f82838`, `2e15708`, `378cc37`, `71ae1f8`, `b11bcbd`): Implementasi endpoint Create, Read, Update, Delete, dan Search (`?search=`) untuk `categories`, `instruments`, dan `studios`, pembatasan serta sinkronisasi otomatis 6 kategori standar (`syncStandardCategories`) dan auto-seed 15 alat musik bermerek, pembaruan dokumentasi Week 11, pencarian alat berdasarkan nama/jenis/kategori, dan validasi input numerik positif.
+- **📅 Week 12 (20 Desember 2026)**
+  - **Modul CRUDS Transaksi (Penyewaan Alat & Booking Studio)** (`a246f34`, `bbc66f9`, `2080353`, `b2100f6`, `f9a83c1`): Pendaftaran route `/api/rentals` dan `/api/bookings` pada `index.js`, implementasi fungsionalitas manajemen booking studio (`bookingController.js`) dan penyewaan alat musik (`rentalController.js`), serta penambahan file route `bookingRoutes.js` dan `rentalRoutes.js` dengan operasi CRUD.
+- **📅 Week 13**
+  - **Standarisasi Response & Penanganan Error Autentikasi (Planned):** Penyempurnaan validasi token refresh, kode status HTTP, dan format response JSON konsisten untuk integrasi klien Android.
+- **📅 Week 14**
+  - **Endpoint Profil & Ringkasan Data Pengguna (Planned):** Penambahan endpoint pengelolaan data profil pengguna serta query relasi riwayat transaksi.
+- **📅 Week 15**
+  - **Pengujian Endpoint Postman & Validasi Input (Planned):** Pengujian seluruh skenario positif maupun negatif pada endpoint API menggunakan Postman.
+- **📅 Week 16**
+  - **Audit Kesesuaian SRS & Finalisasi Dokumentasi (Planned):** Pengecekan akhir seluruh spesifikasi API terhadap dokumen SRS dan finalisasi `README.md`.
