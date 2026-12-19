@@ -1,12 +1,12 @@
 const db = require('../config/db');
 
 const ALLOWED_CATEGORIES = [
-  'Instrumen Musik',
-  'Amplifier & Efek',
-  'Mikrofon & Aksesori',
-  'Audio & Mixing',
-  'Monitoring Audio',
-  'Perangkat Rekaman & Produksi'
+  'Drum & Perkusi',
+  'Gitar',
+  'Bass',
+  'Keyboard & Piano',
+  'Instrumen Gesek',
+  'Instrumen Tiup'
 ];
 
 // GET /api/categories?search=
@@ -37,7 +37,7 @@ exports.createCategory = async (req, res) => {
     if (!ALLOWED_CATEGORIES.includes(cleanName)) {
       return res.status(400).json({
         success: false,
-        message: 'Kategori tidak valid. Pilih salah satu dari 6 kategori standar StudioBeats.'
+        message: 'Kategori tidak valid. Pilih salah satu dari 6 kategori alat musik StudioBeats.'
       });
     }
 
@@ -75,7 +75,7 @@ exports.updateCategory = async (req, res) => {
     if (!ALLOWED_CATEGORIES.includes(cleanName)) {
       return res.status(400).json({
         success: false,
-        message: 'Kategori tidak valid. Pilih salah satu dari 6 kategori standar StudioBeats.'
+        message: 'Kategori tidak valid. Pilih salah satu dari 6 kategori alat musik StudioBeats.'
       });
     }
 
