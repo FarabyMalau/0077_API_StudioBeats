@@ -11,6 +11,8 @@ const instrumentRoutes = require('./routes/instrumentRoutes');
 const studioRoutes = require('./routes/studioRoutes');
 const rentalRoutes = require('./routes/rentalRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
+const profileRoutes = require('./routes/profileRoutes');
+
 
 const app = express();
 app.use(cors());
@@ -137,6 +139,8 @@ app.use('/api/instruments', instrumentRoutes);
 app.use('/api/studios', studioRoutes);
 app.use('/api/rentals', rentalRoutes);
 app.use('/api/bookings', bookingRoutes);
+app.use('/api/profile', profileRoutes);
+
 
 // Catch-all 404 JSON (menggantikan HTML default Express)
 app.use((req, res) => {
