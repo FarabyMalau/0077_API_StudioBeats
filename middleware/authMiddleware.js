@@ -1,38 +1,52 @@
 const jwt = require('jsonwebtoken');
+const { sendError } = require('../utils/response');
+
+function extractBearerToken(authHeader) {
+  if (typeof authHeader !== 'string') return null;
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  if (!match) return null;
+  const token = match[1].trim();
+  return token.length > 0 ? token : null;
+}
 
 // Verifikasi Access Token dari header Authorization: Bearer <token>
 const verifyToken = (req, res, next) => {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-
-  if (!token) {
-    return res.status(401).json({
-      success: false,
-      message: 'Akses ditolak. Token tidak ditemukan.'
-    });
+  if (!process.env.JWT_SECRET) {
+    return sendError(res, 500, 'Konfigurasi autentikasi server belum lengkap.', 'SERVER_CONFIG_ERROR');
   }
 
-  jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
-    if (err) {
-      return res.status(401).json({
-        success: false,
-        message: 'Token tidak valid atau sudah kedaluwarsa.'
-      });
+  const token = extractBearerToken(req.headers['authorization']);
+  if (!token) {
+    return sendError(res, 401, 'Akses ditolak. Token tidak ditemukan.', 'TOKEN_MISSING');
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    if (decoded.tokenType !== 'access' || !decoded.id || !decoded.role) {
+      return sendError(res, 401, 'Token tidak valid untuk akses ini.', 'TOKEN_INVALID');
     }
-    req.user = decoded; // { id, email, role }
-    next();
-  });
+
+    req.user = {
+      id: Number(decoded.id),
+      email: decoded.email,
+      role: decoded.role
+    };
+    return next();
+  } catch (err) {
+    if (err.name === 'TokenExpiredError') {
+      return sendError(res, 401, 'Access token sudah kedaluwarsa.', 'TOKEN_EXPIRED');
+    }
+    return sendError(res, 401, 'Token tidak valid.', 'TOKEN_INVALID');
+  }
 };
 
 // Otorisasi khusus role Admin
 const isAdmin = (req, res, next) => {
   if (!req.user || req.user.role !== 'admin') {
-    return res.status(403).json({
-      success: false,
-      message: 'Akses terlarang. Hanya Admin yang diizinkan.'
-    });
+    return sendError(res, 403, 'Akses terlarang. Hanya Admin yang diizinkan.', 'FORBIDDEN');
   }
-  next();
+  return next();
 };
 
 module.exports = { verifyToken, isAdmin };
