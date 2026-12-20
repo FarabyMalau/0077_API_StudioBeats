@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 const db = require('./config/db');
+const { sendSuccess, sendError } = require('./utils/response');
 
 // Import Routes
 const authRoutes = require('./routes/authRoutes');
@@ -13,7 +14,17 @@ const bookingRoutes = require('./routes/bookingRoutes');
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
+
+// Logger HTTP ringkas untuk memudahkan verifikasi auto-refresh (tidak mencetak token/password)
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    const duration = Date.now() - start;
+    console.log(`[HTTP] ${req.method} ${req.originalUrl} -> ${res.statusCode} (${duration}ms)`);
+  });
+  next();
+});
 
 const STANDARD_CATEGORIES = [
   { name: 'Drum & Perkusi', description: 'Drum Set, Cajon, Tamborin.' },
@@ -41,6 +52,14 @@ const STANDARD_INSTRUMENTS = [
   { category: 'Instrumen Tiup', name: 'Yamaha YTR-2330 Standard Trumpet', price_per_day: 110000, stock: 2, description: '[Jenis: Terompet] Terompet Bb yellow brass bell lengkap dengan mouthpiece 11B4 dan hardcase.' },
   { category: 'Instrumen Tiup', name: 'Hohner Special 20 Diatonic (Key of C)', price_per_day: 35000, stock: 5, description: '[Jenis: Harmonika] Harmonika diatonis nada dasar C dengan comb ABS dan kotak penyimpanan.' }
 ];
+
+function validateAuthEnv() {
+  if (!process.env.JWT_SECRET || !process.env.JWT_REFRESH_SECRET) {
+    console.warn('[PERINGATAN] JWT_SECRET atau JWT_REFRESH_SECRET belum diset di .env!');
+  } else if (process.env.JWT_SECRET === process.env.JWT_REFRESH_SECRET) {
+    console.warn('[PERINGATAN] JWT_SECRET dan JWT_REFRESH_SECRET sebaiknya memakai nilai berbeda.');
+  }
+}
 
 async function syncStandardMasterData() {
   try {
@@ -102,16 +121,12 @@ async function syncStandardMasterData() {
 app.get('/', async (req, res) => {
   try {
     await db.query('SELECT 1');
-    res.json({
-      status: true,
-      message: 'StudioBeats REST API & MySQL Connected!'
+    return sendSuccess(res, 200, 'StudioBeats REST API & MySQL Connected!', {
+      database: 'connected'
     });
   } catch (error) {
-    res.status(500).json({
-      status: false,
-      message: 'Database connection failed',
-      error: error.message
-    });
+    console.error('Health Check Error:', error.message);
+    return sendError(res, 500, 'Koneksi database gagal.', 'DB_CONNECTION_FAILED');
   }
 });
 
@@ -123,8 +138,40 @@ app.use('/api/studios', studioRoutes);
 app.use('/api/rentals', rentalRoutes);
 app.use('/api/bookings', bookingRoutes);
 
+// Catch-all 404 JSON (menggantikan HTML default Express)
+app.use((req, res) => {
+  return sendError(
+    res,
+    404,
+    `Endpoint ${req.method} ${req.originalUrl} tidak ditemukan.`,
+    'ROUTE_NOT_FOUND'
+  );
+});
+
+// Global Error Handler JSON
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.too.large') {
+    return sendError(res, 413, 'Ukuran data request melebihi batas maksimum.', 'PAYLOAD_TOO_LARGE');
+  }
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return sendError(res, 400, 'Format JSON pada body request tidak valid.', 'INVALID_JSON');
+  }
+  if (err && err.code === 'ER_DUP_ENTRY') {
+    return sendError(res, 409, 'Data duplikat sudah terdaftar.', 'DUPLICATE_ENTRY');
+  }
+  if (err && err.code === 'ER_NO_REFERENCED_ROW_2') {
+    return sendError(res, 400, 'Data referensi terkait tidak ditemukan.', 'INVALID_REFERENCE');
+  }
+  if (err && err.code === 'ER_ROW_IS_REFERENCED_2') {
+    return sendError(res, 409, 'Data masih digunakan oleh transaksi lain dan tidak dapat dihapus.', 'RESOURCE_IN_USE');
+  }
+  console.error('Unhandled Server Error:', err);
+  return sendError(res, 500, 'Terjadi kesalahan internal pada server.', 'INTERNAL_SERVER_ERROR');
+});
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, async () => {
+  validateAuthEnv();
   console.log(`Server StudioBeats berjalan di http://localhost:${PORT}`);
   await syncStandardMasterData();
 });
