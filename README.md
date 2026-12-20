@@ -28,8 +28,8 @@ Berikut adalah linimasa pengembangan backend proyek StudioBeats yang direkonstru
   - **Modul CRUDS Master Data (Kategori, Alat Musik & Studio)** (`4f82838`, `2e15708`, `378cc37`, `71ae1f8`, `b11bcbd`): Implementasi endpoint Create, Read, Update, Delete, dan Search (`?search=`) untuk `categories`, `instruments`, dan `studios`, pembatasan serta sinkronisasi otomatis 6 kategori standar (`syncStandardCategories`) dan auto-seed 15 alat musik bermerek, pembaruan dokumentasi Week 11, pencarian alat berdasarkan nama/jenis/kategori, dan validasi input numerik positif.
 - **📅 Week 12 (20 Desember 2026)**
   - **Modul CRUDS Transaksi (Penyewaan Alat & Booking Studio)** (`a246f34`, `bbc66f9`, `2080353`, `b2100f6`, `f9a83c1`): Pendaftaran route `/api/rentals` dan `/api/bookings` pada `index.js`, implementasi fungsionalitas manajemen booking studio (`bookingController.js`) dan penyewaan alat musik (`rentalController.js`), serta penambahan file route `bookingRoutes.js` dan `rentalRoutes.js` dengan operasi CRUD.
-- **📅 Week 13**
-  - **Standarisasi Response & Penanganan Error Autentikasi (Planned):** Penyempurnaan validasi token refresh, kode status HTTP, dan format response JSON konsisten untuk integrasi klien Android.
+- **📅 Week 13 (20 Desember 2026)**
+  - **Standarisasi Response & Penanganan Error Autentikasi** (`4f930d9`, `ae94e38`, `a293622`, `60bfce3`, `18c7c7b`, `2cb60c6`): Revisi detail dan progres `README.md`, penyempurnaan setup server Express dengan logging serta error handler (`index.js`), peningkatan controller autentikasi dalam penanganan error dan pembuatan token (`authController.js`), refaktor logika verifikasi token (`authMiddleware.js`), penambahan utilitas response sukses/error terstandar (`utils/response.js`), serta merge ke branch `main`.
 - **📅 Week 14**
   - **Endpoint Profil & Ringkasan Data Pengguna (Planned):** Penambahan endpoint pengelolaan data profil pengguna serta query relasi riwayat transaksi.
 - **📅 Week 15**
