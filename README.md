@@ -15,6 +15,7 @@ REST API backend untuk aplikasi StudioBeats (Penyewaan Alat Musik & Booking Stud
 - **Studio:** `GET /api/studios?search=`, `POST /api/studios`, `PUT /api/studios/:id`, `DELETE /api/studios/:id`
 - **Penyewaan Alat:** `GET /api/rentals?search=`, `POST /api/rentals`, `PUT /api/rentals/:id`, `DELETE /api/rentals/:id`
 - **Booking Studio:** `GET /api/bookings?search=`, `POST /api/bookings`, `PUT /api/bookings/:id`, `DELETE /api/bookings/:id`
+- **Profil & Ringkasan:** `GET /api/profile`, `PUT /api/profile`, `PUT /api/profile/password`
 
 ## 4. Progress Mingguan (Weekly Progress)
 Berikut adalah linimasa pengembangan backend proyek StudioBeats yang direkonstruksi secara riil berdasarkan riwayat git commit:
@@ -29,9 +30,9 @@ Berikut adalah linimasa pengembangan backend proyek StudioBeats yang direkonstru
 - **📅 Week 12 (20 Desember 2026)**
   - **Modul CRUDS Transaksi (Penyewaan Alat & Booking Studio)** (`a246f34`, `bbc66f9`, `2080353`, `b2100f6`, `f9a83c1`): Pendaftaran route `/api/rentals` dan `/api/bookings` pada `index.js`, implementasi fungsionalitas manajemen booking studio (`bookingController.js`) dan penyewaan alat musik (`rentalController.js`), serta penambahan file route `bookingRoutes.js` dan `rentalRoutes.js` dengan operasi CRUD.
 - **📅 Week 13 (20 Desember 2026)**
-  - **Standarisasi Response & Penanganan Error Autentikasi** (`4f930d9`, `ae94e38`, `a293622`, `60bfce3`, `18c7c7b`, `2cb60c6`): Revisi detail dan progres `README.md`, penyempurnaan setup server Express dengan logging serta error handler (`index.js`), peningkatan controller autentikasi dalam penanganan error dan pembuatan token (`authController.js`), refaktor logika verifikasi token (`authMiddleware.js`), penambahan utilitas response sukses/error terstandar (`utils/response.js`), serta merge ke branch `main`.
-- **📅 Week 14**
-  - **Endpoint Profil & Ringkasan Data Pengguna (Planned):** Penambahan endpoint pengelolaan data profil pengguna serta query relasi riwayat transaksi.
+  - **Standarisasi Response & Penanganan Error Autentikasi** (`4f930d9`, `ae94e38`, `a293622`, `60bfce3`, `18c7c7b`, `2cb60c6`, `e8ce34f`): Revisi detail dan progres `README.md`, penyempurnaan setup server Express dengan logging serta error handler (`index.js`), peningkatan controller autentikasi dalam penanganan error dan pembuatan token (`authController.js`), refaktor logika verifikasi token (`authMiddleware.js`), penambahan utilitas response sukses/error terstandar (`utils/response.js`), merge ke branch `main`, serta pembaruan dokumentasi Week 13.
+- **📅 Week 14 (21 Desember 2026)**
+  - **Endpoint Profil & Ringkasan Data Pengguna** (`c4d75ce`, `3ecbea2`): Penambahan endpoint pengelolaan data profil pengguna (`GET /api/profile`, `PUT /api/profile`, `PUT /api/profile/password`) melalui `profileController.js` dan `profileRoutes.js` yang didaftarkan pada `index.js`, query agregasi ringkasan transaksi serta relasi `JOIN` riwayat terbaru (termasuk perhitungan `end_time` booking dari `start_time` + `duration_hours`), penanganan error password lama dengan status `400`, serta merge ke branch `main`.
 - **📅 Week 15**
   - **Pengujian Endpoint Postman & Validasi Input (Planned):** Pengujian seluruh skenario positif maupun negatif pada endpoint API menggunakan Postman.
 - **📅 Week 16**
