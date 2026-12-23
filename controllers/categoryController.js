@@ -1,14 +1,7 @@
 const db = require('../config/db');
 const { sendSuccess, sendError } = require('../utils/response');
 
-const ALLOWED_CATEGORIES = [
-  'Drum & Perkusi',
-  'Gitar',
-  'Bass',
-  'Keyboard & Piano',
-  'Instrumen Gesek',
-  'Instrumen Tiup'
-];
+const MAX_NAME_LENGTH = 100;
 const MAX_INT_SIGNED = 2147483647;
 
 function parseStrictPositiveInt(value) {
@@ -49,16 +42,19 @@ exports.createCategory = async (req, res) => {
     }
     const cleanDescription = typeof body.description === 'string' ? body.description.trim() || null : null;
 
-    if (!ALLOWED_CATEGORIES.includes(cleanName)) {
+    if (!cleanName || cleanName.length > MAX_NAME_LENGTH) {
       return sendError(
         res,
         400,
-        'Kategori tidak valid. Pilih salah satu dari 6 kategori alat musik StudioBeats.',
+        `Nama kategori wajib diisi dan maksimal ${MAX_NAME_LENGTH} karakter.`,
         'INVALID_CATEGORY'
       );
     }
 
-    const [existing] = await db.query('SELECT id FROM categories WHERE name = ?', [cleanName]);
+    const [existing] = await db.query(
+      'SELECT id FROM categories WHERE LOWER(name) = LOWER(?)',
+      [cleanName]
+    );
     if (existing.length > 0) {
       return sendError(res, 409, `Kategori "${cleanName}" sudah terdaftar.`, 'CATEGORY_EXISTS');
     }
@@ -98,11 +94,11 @@ exports.updateCategory = async (req, res) => {
     }
     const cleanDescription = typeof body.description === 'string' ? body.description.trim() || null : null;
 
-    if (!ALLOWED_CATEGORIES.includes(cleanName)) {
+    if (!cleanName || cleanName.length > MAX_NAME_LENGTH) {
       return sendError(
         res,
         400,
-        'Kategori tidak valid. Pilih salah satu dari 6 kategori alat musik StudioBeats.',
+        `Nama kategori wajib diisi dan maksimal ${MAX_NAME_LENGTH} karakter.`,
         'INVALID_CATEGORY'
       );
     }
@@ -113,7 +109,7 @@ exports.updateCategory = async (req, res) => {
     }
 
     const [duplicate] = await db.query(
-      'SELECT id FROM categories WHERE name = ? AND id != ?',
+      'SELECT id FROM categories WHERE LOWER(name) = LOWER(?) AND id != ?',
       [cleanName, categoryId]
     );
     if (duplicate.length > 0) {

@@ -1,11 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const bookingController = require('../controllers/bookingController');
-const { verifyToken, isAdmin } = require('../middleware/authMiddleware');
+const { verifyToken } = require('../middleware/authMiddleware');
 
-router.get('/', verifyToken, bookingController.getAllBookings);
-router.post('/', verifyToken, bookingController.createBooking);
-router.put('/:id', verifyToken, bookingController.updateBooking);
-router.delete('/:id', verifyToken, isAdmin, bookingController.deleteBooking);
+router.use(verifyToken);
+
+router.get('/', bookingController.getAllBookings);
+router.post('/', bookingController.createBooking);
+router.put('/:id', bookingController.updateBooking);
+router.delete('/:id', bookingController.deleteBooking);
 
 module.exports = router;

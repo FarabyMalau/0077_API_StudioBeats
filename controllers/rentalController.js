@@ -14,11 +14,11 @@ const MAX_INT_SIGNED = 2147483647;
 
 function parseStrictPositiveInt(value) {
   if (typeof value === 'number') {
-    return Number.isInteger(value) && value > 0 ? value : null;
+    return Number.isInteger(value) && value > 0 && value <= MAX_INT_SIGNED ? value : null;
   }
   if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
     const num = Number(value.trim());
-    return Number.isSafeInteger(num) && num > 0 ? num : null;
+    return Number.isSafeInteger(num) && num > 0 && num <= MAX_INT_SIGNED ? num : null;
   }
   return null;
 }
@@ -328,12 +328,15 @@ exports.updateRental = async (req, res) => {
   }
 };
 
-// DELETE /api/rentals/:id (Admin only)
+// DELETE /api/rentals/:id (Admin: semua status; Customer: milik sendiri & status Pending)
 exports.deleteRental = async (req, res) => {
   const rentalId = parseStrictPositiveInt(req.params.id);
   if (!rentalId) {
     return sendError(res, 400, 'ID transaksi tidak valid.', 'INVALID_ID');
   }
+
+  const userId = Number(req.user.id);
+  const isAdminUser = req.user.role === 'admin';
 
   let conn;
   try {
@@ -341,7 +344,7 @@ exports.deleteRental = async (req, res) => {
     await conn.beginTransaction();
 
     const [rows] = await conn.query(
-      'SELECT id, instrument_id, status FROM rentals WHERE id = ? FOR UPDATE',
+      'SELECT id, user_id, instrument_id, status FROM rentals WHERE id = ? FOR UPDATE',
       [rentalId]
     );
     if (rows.length === 0) {
@@ -350,6 +353,22 @@ exports.deleteRental = async (req, res) => {
     }
 
     const rental = rows[0];
+    if (!isAdminUser) {
+      if (Number(rental.user_id) !== userId) {
+        await conn.rollback();
+        return sendError(res, 403, 'Anda tidak memiliki akses untuk menghapus transaksi ini.', 'FORBIDDEN');
+      }
+      if (rental.status !== 'Pending') {
+        await conn.rollback();
+        return sendError(
+          res,
+          400,
+          'Customer hanya dapat menghapus pengajuan sewa yang masih berstatus Pending.',
+          'CANNOT_DELETE'
+        );
+      }
+    }
+
     if (ACTIVE_STATUSES.includes(rental.status)) {
       await conn.query(
         'UPDATE instruments SET stock = stock + 1 WHERE id = ?',

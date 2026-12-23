@@ -15,11 +15,11 @@ const MAX_INT_SIGNED = 2147483647;
 
 function parseStrictPositiveInt(value) {
   if (typeof value === 'number') {
-    return Number.isInteger(value) && value > 0 ? value : null;
+    return Number.isInteger(value) && value > 0 && value <= MAX_INT_SIGNED ? value : null;
   }
   if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
     const num = Number(value.trim());
-    return Number.isSafeInteger(num) && num > 0 ? num : null;
+    return Number.isSafeInteger(num) && num > 0 && num <= MAX_INT_SIGNED ? num : null;
   }
   return null;
 }
@@ -406,21 +406,60 @@ exports.updateBooking = async (req, res) => {
   }
 };
 
-// DELETE /api/bookings/:id (Admin only)
+// DELETE /api/bookings/:id (Admin: semua status; Customer: milik sendiri & status Pending)
 exports.deleteBooking = async (req, res) => {
   const bookingId = parseStrictPositiveInt(req.params.id);
   if (!bookingId) {
     return sendError(res, 400, 'ID booking tidak valid.', 'INVALID_ID');
   }
 
+  const userId = Number(req.user.id);
+  const isAdminUser = req.user.role === 'admin';
+
+  let conn;
   try {
-    const [result] = await db.query('DELETE FROM studio_bookings WHERE id = ?', [bookingId]);
-    if (result.affectedRows === 0) {
+    conn = await db.getConnection();
+    await conn.beginTransaction();
+
+    const [rows] = await conn.query(
+      'SELECT id, user_id, status FROM studio_bookings WHERE id = ? FOR UPDATE',
+      [bookingId]
+    );
+    if (rows.length === 0) {
+      await conn.rollback();
       return sendError(res, 404, 'Data booking studio tidak ditemukan.', 'BOOKING_NOT_FOUND');
     }
+
+    const booking = rows[0];
+    if (!isAdminUser) {
+      if (Number(booking.user_id) !== userId) {
+        await conn.rollback();
+        return sendError(res, 403, 'Anda tidak memiliki akses untuk menghapus booking ini.', 'FORBIDDEN');
+      }
+      if (booking.status !== 'Pending') {
+        await conn.rollback();
+        return sendError(
+          res,
+          400,
+          'Customer hanya dapat menghapus booking yang masih berstatus Pending.',
+          'CANNOT_DELETE'
+        );
+      }
+    }
+
+    await conn.query('DELETE FROM studio_bookings WHERE id = ?', [bookingId]);
+    await conn.commit();
+
     return sendSuccess(res, 200, 'Data booking studio berhasil dihapus.');
   } catch (error) {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } catch (_) {}
+    }
     console.error('Delete Booking Error:', error);
     return sendError(res, 500, 'Gagal menghapus data booking studio.', 'INTERNAL_SERVER_ERROR');
+  } finally {
+    if (conn) conn.release();
   }
 };
