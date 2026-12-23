@@ -4,6 +4,14 @@ const db = require('../config/db');
 const { sendSuccess, sendError } = require('../utils/response');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MIN_NAME_LENGTH = 2;
+const MAX_NAME_LENGTH = 100;
+const MAX_EMAIL_LENGTH = 100;
+const MIN_PASSWORD_LENGTH = 6;
+const MAX_PASSWORD_BYTES = 72; // Batas input efektif bcrypt
+
+const sanitizeText = (value) =>
+  typeof value === 'string' ? value.replace(/[\u200B-\u200D\uFEFF]/g, '').trim() : '';
 
 const generateTokens = (user) => {
   const basePayload = {
@@ -31,20 +39,33 @@ const generateTokens = (user) => {
 exports.register = async (req, res) => {
   try {
     const body = req.body || {};
-    const name = typeof body.name === 'string' ? body.name.trim() : '';
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const name = sanitizeText(body.name);
+    const email = sanitizeText(body.email).toLowerCase();
     const password = typeof body.password === 'string' ? body.password : '';
 
     if (!name || !email || !password) {
       return sendError(res, 400, 'Nama, email, dan password wajib diisi.', 'VALIDATION_ERROR');
     }
 
-    if (!EMAIL_REGEX.test(email)) {
-      return sendError(res, 400, 'Format email tidak valid.', 'INVALID_EMAIL');
+    if (name.length < MIN_NAME_LENGTH || name.length > MAX_NAME_LENGTH) {
+      return sendError(
+        res,
+        400,
+        `Nama lengkap harus antara ${MIN_NAME_LENGTH} sampai ${MAX_NAME_LENGTH} karakter.`,
+        'INVALID_NAME'
+      );
     }
 
-    if (password.length < 6) {
+    if (email.length > MAX_EMAIL_LENGTH || !EMAIL_REGEX.test(email)) {
+      return sendError(res, 400, 'Format email tidak valid atau terlalu panjang.', 'INVALID_EMAIL');
+    }
+
+    if (password.length < MIN_PASSWORD_LENGTH) {
       return sendError(res, 400, 'Password minimal 6 karakter.', 'WEAK_PASSWORD');
+    }
+
+    if (Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) {
+      return sendError(res, 400, 'Password maksimal 72 karakter.', 'PASSWORD_TOO_LONG');
     }
 
     const [existing] = await db.query('SELECT id FROM users WHERE email = ?', [email]);
@@ -53,6 +74,7 @@ exports.register = async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
+    // Role selalu dipaksa 'customer' untuk mencegah eskalasi hak akses
     const [result] = await db.query(
       'INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)',
       [name, email, hashedPassword, 'customer']
@@ -81,11 +103,15 @@ exports.login = async (req, res) => {
     }
 
     const body = req.body || {};
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const email = sanitizeText(body.email).toLowerCase();
     const password = typeof body.password === 'string' ? body.password : '';
 
     if (!email || !password) {
       return sendError(res, 400, 'Email dan password wajib diisi.', 'VALIDATION_ERROR');
+    }
+
+    if (email.length > MAX_EMAIL_LENGTH) {
+      return sendError(res, 400, 'Panjang email maksimal 100 karakter.', 'INVALID_EMAIL');
     }
 
     const [rows] = await db.query(
@@ -128,7 +154,7 @@ exports.refresh = async (req, res) => {
     }
 
     const body = req.body || {};
-    const refreshToken = typeof body.refreshToken === 'string' ? body.refreshToken.trim() : '';
+    const refreshToken = sanitizeText(body.refreshToken);
 
     if (!refreshToken) {
       return sendError(res, 400, 'Refresh token wajib disertakan.', 'REFRESH_TOKEN_MISSING');
@@ -164,7 +190,6 @@ exports.refresh = async (req, res) => {
       );
     }
 
-    // Cek ulang status user di database agar akun terhapus/berubah role langsung tersinkron
     const [rows] = await db.query(
       'SELECT id, name, email, role FROM users WHERE id = ?',
       [userId]
