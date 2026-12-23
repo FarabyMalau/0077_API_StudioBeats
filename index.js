@@ -13,7 +13,6 @@ const rentalRoutes = require('./routes/rentalRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
 const profileRoutes = require('./routes/profileRoutes');
 
-
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
@@ -63,60 +62,42 @@ function validateAuthEnv() {
   }
 }
 
-async function syncStandardMasterData() {
+// Hanya mengisi data awal ketika tabel kosong agar data buatan/editan Admin tidak terhapus saat restart
+async function seedInitialMasterDataIfEmpty() {
   try {
-    const allowedNames = STANDARD_CATEGORIES.map((c) => c.name);
-    const placeholders = allowedNames.map(() => '?').join(', ');
-
-    const allowedInstrumentNames = STANDARD_INSTRUMENTS.map((i) => i.name);
-    const instPlaceholders = allowedInstrumentNames.map(() => '?').join(', ');
-    await db.query(
-      `DELETE FROM instruments
-       WHERE name NOT IN (${instPlaceholders})
-       AND id NOT IN (SELECT DISTINCT instrument_id FROM rentals)`,
-      allowedInstrumentNames
-    );
-
-    await db.query(
-      `DELETE FROM categories
-       WHERE name NOT IN (${placeholders})
-       AND id NOT IN (SELECT DISTINCT category_id FROM instruments)`,
-      allowedNames
-    );
-
-    const categoryIdMap = {};
-    for (const cat of STANDARD_CATEGORIES) {
-      const [rows] = await db.query('SELECT id FROM categories WHERE name = ?', [cat.name]);
-      if (rows.length === 0) {
-        const [ins] = await db.query('INSERT INTO categories (name, description) VALUES (?, ?)', [
-          cat.name,
-          cat.description
-        ]);
-        categoryIdMap[cat.name] = ins.insertId;
-      } else {
-        await db.query('UPDATE categories SET description = ? WHERE id = ?', [
-          cat.description,
-          rows[0].id
-        ]);
-        categoryIdMap[cat.name] = rows[0].id;
+    const [catCountRows] = await db.query('SELECT COUNT(*) AS cnt FROM categories');
+    if (Number(catCountRows[0].cnt) === 0) {
+      for (const cat of STANDARD_CATEGORIES) {
+        await db.query(
+          'INSERT INTO categories (name, description) VALUES (?, ?)',
+          [cat.name, cat.description]
+        );
       }
+      console.log('Seed awal 6 kategori StudioBeats berhasil.');
     }
 
-    for (const item of STANDARD_INSTRUMENTS) {
-      const catId = categoryIdMap[item.category];
-      if (!catId) continue;
-      const [existingInst] = await db.query('SELECT id FROM instruments WHERE name = ?', [item.name]);
-      if (existingInst.length === 0) {
+    const [instCountRows] = await db.query('SELECT COUNT(*) AS cnt FROM instruments');
+    if (Number(instCountRows[0].cnt) === 0) {
+      const [categories] = await db.query('SELECT id, name FROM categories');
+      const categoryIdMap = {};
+      for (const row of categories) {
+        categoryIdMap[row.name] = row.id;
+      }
+
+      let inserted = 0;
+      for (const item of STANDARD_INSTRUMENTS) {
+        const catId = categoryIdMap[item.category];
+        if (!catId) continue;
         await db.query(
           'INSERT INTO instruments (category_id, name, price_per_day, stock, description) VALUES (?, ?, ?, ?, ?)',
           [catId, item.name, item.price_per_day, item.stock, item.description]
         );
+        inserted += 1;
       }
+      console.log(`Seed awal ${inserted} alat musik StudioBeats berhasil.`);
     }
-
-    console.log('Sinkronisasi 6 kategori & 15 alat musik bermerek StudioBeats berhasil.');
   } catch (err) {
-    console.error('Gagal sinkronisasi master data:', err.message);
+    console.error('Gagal melakukan seed awal master data:', err.message);
   }
 }
 
@@ -140,7 +121,6 @@ app.use('/api/studios', studioRoutes);
 app.use('/api/rentals', rentalRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/profile', profileRoutes);
-
 
 // Catch-all 404 JSON (menggantikan HTML default Express)
 app.use((req, res) => {
@@ -177,5 +157,5 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, async () => {
   validateAuthEnv();
   console.log(`Server StudioBeats berjalan di http://localhost:${PORT}`);
-  await syncStandardMasterData();
+  await seedInitialMasterDataIfEmpty();
 });
