@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { sendSuccess, sendError } = require('../utils/response');
 
 const VALID_STATUSES = ['Pending', 'Dikonfirmasi', 'Selesai', 'Dibatalkan'];
 const ACTIVE_STATUSES = ['Pending', 'Dikonfirmasi'];
@@ -71,9 +72,9 @@ function formatRentalRow(row) {
 // GET /api/rentals?search=
 exports.getAllRentals = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const userId = Number(req.user.id);
     const isAdminUser = req.user.role === 'admin';
-    const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
 
     const baseSelect = `
       SELECT
@@ -120,50 +121,49 @@ exports.getAllRentals = async (req, res) => {
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const [rows] = await db.query(`${baseSelect} ${whereClause} ORDER BY r.id DESC`, params);
 
-    return res.status(200).json({
-      success: true,
-      message: 'Daftar transaksi penyewaan berhasil diambil.',
-      data: rows.map(formatRentalRow)
-    });
+    return sendSuccess(
+      res,
+      200,
+      'Daftar transaksi penyewaan berhasil diambil.',
+      rows.map(formatRentalRow)
+    );
   } catch (error) {
     console.error('Get Rentals Error:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Gagal mengambil data penyewaan alat.'
-    });
+    return sendError(res, 500, 'Gagal mengambil data penyewaan alat.', 'INTERNAL_SERVER_ERROR');
   }
 };
 
 // POST /api/rentals
 exports.createRental = async (req, res) => {
   const body = req.body || {};
-  const userId = req.user.id;
+  const userId = Number(req.user.id);
   const instrumentId = parseStrictPositiveInt(body.instrument_id);
   const rentalDate = parseDateOnly(body.rental_date);
   const durationDays = parseStrictPositiveInt(body.duration_days);
 
   if (!instrumentId) {
-    return res.status(400).json({ success: false, message: 'ID alat musik tidak valid.' });
+    return sendError(res, 400, 'ID alat musik tidak valid.', 'INVALID_INSTRUMENT_ID');
   }
   if (!rentalDate) {
-    return res.status(400).json({
-      success: false,
-      message: 'Format tanggal sewa wajib YYYY-MM-DD dan valid.'
-    });
+    return sendError(
+      res,
+      400,
+      'Format tanggal sewa wajib YYYY-MM-DD dan valid.',
+      'INVALID_DATE'
+    );
   }
   if (!durationDays || durationDays > MAX_DURATION_DAYS) {
-    return res.status(400).json({
-      success: false,
-      message: `Durasi sewa harus berupa bilangan bulat antara 1 sampai ${MAX_DURATION_DAYS} hari.`
-    });
+    return sendError(
+      res,
+      400,
+      `Durasi sewa harus berupa bilangan bulat antara 1 sampai ${MAX_DURATION_DAYS} hari.`,
+      'INVALID_DURATION'
+    );
   }
 
   const today = getTodayJakarta();
   if (rentalDate < today) {
-    return res.status(400).json({
-      success: false,
-      message: 'Tanggal mulai sewa tidak boleh di masa lalu.'
-    });
+    return sendError(res, 400, 'Tanggal mulai sewa tidak boleh di masa lalu.', 'PAST_DATE');
   }
 
   let conn;
@@ -177,32 +177,28 @@ exports.createRental = async (req, res) => {
     );
     if (instRows.length === 0) {
       await conn.rollback();
-      return res.status(404).json({ success: false, message: 'Alat musik tidak ditemukan.' });
+      return sendError(res, 404, 'Alat musik tidak ditemukan.', 'INSTRUMENT_NOT_FOUND');
     }
 
     const instrument = instRows[0];
     if (Number(instrument.price_per_day) <= 0) {
       await conn.rollback();
-      return res.status(400).json({
-        success: false,
-        message: 'Tarif alat musik tidak valid.'
-      });
+      return sendError(res, 400, 'Tarif alat musik tidak valid.', 'INVALID_INSTRUMENT_PRICE');
     }
     if (Number(instrument.stock) < 1) {
       await conn.rollback();
-      return res.status(409).json({
-        success: false,
-        message: `Stok "${instrument.name}" sedang habis.`
-      });
+      return sendError(res, 409, `Stok "${instrument.name}" sedang habis.`, 'OUT_OF_STOCK');
     }
 
     const totalPrice = Number(instrument.price_per_day) * durationDays;
     if (!Number.isSafeInteger(totalPrice) || totalPrice > MAX_INT_SIGNED) {
       await conn.rollback();
-      return res.status(400).json({
-        success: false,
-        message: 'Total harga melebihi batas maksimum transaksi.'
-      });
+      return sendError(
+        res,
+        400,
+        'Total harga melebihi batas maksimum transaksi.',
+        'PRICE_OVERFLOW'
+      );
     }
 
     await conn.query('UPDATE instruments SET stock = stock - 1 WHERE id = ?', [instrumentId]);
@@ -214,15 +210,11 @@ exports.createRental = async (req, res) => {
     );
 
     await conn.commit();
-    return res.status(201).json({
-      success: true,
-      message: 'Pengajuan sewa alat musik berhasil dibuat.',
-      data: {
-        id: result.insertId,
-        total_price: totalPrice,
-        duration_days: durationDays,
-        status: 'Pending'
-      }
+    return sendSuccess(res, 201, 'Pengajuan sewa alat musik berhasil dibuat.', {
+      id: result.insertId,
+      total_price: totalPrice,
+      duration_days: durationDays,
+      status: 'Pending'
     });
   } catch (error) {
     if (conn) {
@@ -231,10 +223,7 @@ exports.createRental = async (req, res) => {
       } catch (_) {}
     }
     console.error('Create Rental Error:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Gagal membuat transaksi penyewaan.'
-    });
+    return sendError(res, 500, 'Gagal membuat transaksi penyewaan.', 'INTERNAL_SERVER_ERROR');
   } finally {
     if (conn) conn.release();
   }
@@ -245,17 +234,19 @@ exports.updateRental = async (req, res) => {
   const body = req.body || {};
   const rentalId = parseStrictPositiveInt(req.params.id);
   const status = typeof body.status === 'string' ? body.status.trim() : '';
-  const userId = req.user.id;
+  const userId = Number(req.user.id);
   const isAdminUser = req.user.role === 'admin';
 
   if (!rentalId) {
-    return res.status(400).json({ success: false, message: 'ID transaksi tidak valid.' });
+    return sendError(res, 400, 'ID transaksi tidak valid.', 'INVALID_ID');
   }
   if (!VALID_STATUSES.includes(status)) {
-    return res.status(400).json({
-      success: false,
-      message: `Status tidak valid. Pilihan: ${VALID_STATUSES.join(', ')}.`
-    });
+    return sendError(
+      res,
+      400,
+      `Status tidak valid. Pilihan: ${VALID_STATUSES.join(', ')}.`,
+      'INVALID_STATUS'
+    );
   }
 
   let conn;
@@ -269,55 +260,48 @@ exports.updateRental = async (req, res) => {
     );
     if (rows.length === 0) {
       await conn.rollback();
-      return res.status(404).json({ success: false, message: 'Transaksi penyewaan tidak ditemukan.' });
+      return sendError(res, 404, 'Transaksi penyewaan tidak ditemukan.', 'RENTAL_NOT_FOUND');
     }
 
     const rental = rows[0];
     if (!isAdminUser) {
-      if (Number(rental.user_id) !== Number(userId)) {
+      if (Number(rental.user_id) !== userId) {
         await conn.rollback();
-        return res.status(403).json({
-          success: false,
-          message: 'Anda tidak memiliki akses ke transaksi ini.'
-        });
+        return sendError(res, 403, 'Anda tidak memiliki akses ke transaksi ini.', 'FORBIDDEN');
       }
       if (status !== 'Dibatalkan') {
         await conn.rollback();
-        return res.status(403).json({
-          success: false,
-          message: 'Customer hanya dapat membatalkan pesanan.'
-        });
+        return sendError(res, 403, 'Customer hanya dapat membatalkan pesanan.', 'FORBIDDEN');
       }
       if (rental.status !== 'Pending') {
         await conn.rollback();
-        return res.status(400).json({
-          success: false,
-          message: 'Pesanan hanya dapat dibatalkan saat status masih Pending.'
-        });
+        return sendError(
+          res,
+          400,
+          'Pesanan hanya dapat dibatalkan saat status masih Pending.',
+          'CANNOT_CANCEL'
+        );
       }
     }
 
     if (rental.status === status) {
       await conn.rollback();
-      return res.status(400).json({
-        success: false,
-        message: `Status penyewaan sudah "${status}".`
-      });
+      return sendError(res, 400, `Status penyewaan sudah "${status}".`, 'STATUS_UNCHANGED');
     }
 
     const nextAllowed = ALLOWED_TRANSITIONS[rental.status] || [];
     if (!nextAllowed.includes(status)) {
       await conn.rollback();
-      return res.status(400).json({
-        success: false,
-        message:
-          nextAllowed.length === 0
-            ? `Transaksi sudah berstatus "${rental.status}" (status akhir) dan tidak dapat diubah lagi.`
-            : `Perubahan status dari "${rental.status}" ke "${status}" tidak diperbolehkan.`
-      });
+      return sendError(
+        res,
+        400,
+        nextAllowed.length === 0
+          ? `Transaksi sudah berstatus "${rental.status}" (status akhir) dan tidak dapat diubah lagi.`
+          : `Perubahan status dari "${rental.status}" ke "${status}" tidak diperbolehkan.`,
+        'INVALID_TRANSITION'
+      );
     }
 
-    // Kembalikan stok 1 unit tepat satu kali saat keluar dari status aktif
     const wasActive = ACTIVE_STATUSES.includes(rental.status);
     const willBeActive = ACTIVE_STATUSES.includes(status);
     if (wasActive && !willBeActive) {
@@ -330,10 +314,7 @@ exports.updateRental = async (req, res) => {
     await conn.query('UPDATE rentals SET status = ? WHERE id = ?', [status, rentalId]);
     await conn.commit();
 
-    return res.status(200).json({
-      success: true,
-      message: `Status penyewaan berhasil diubah menjadi "${status}".`
-    });
+    return sendSuccess(res, 200, `Status penyewaan berhasil diubah menjadi "${status}".`);
   } catch (error) {
     if (conn) {
       try {
@@ -341,10 +322,7 @@ exports.updateRental = async (req, res) => {
       } catch (_) {}
     }
     console.error('Update Rental Error:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Gagal memperbarui status penyewaan.'
-    });
+    return sendError(res, 500, 'Gagal memperbarui status penyewaan.', 'INTERNAL_SERVER_ERROR');
   } finally {
     if (conn) conn.release();
   }
@@ -354,7 +332,7 @@ exports.updateRental = async (req, res) => {
 exports.deleteRental = async (req, res) => {
   const rentalId = parseStrictPositiveInt(req.params.id);
   if (!rentalId) {
-    return res.status(400).json({ success: false, message: 'ID transaksi tidak valid.' });
+    return sendError(res, 400, 'ID transaksi tidak valid.', 'INVALID_ID');
   }
 
   let conn;
@@ -368,7 +346,7 @@ exports.deleteRental = async (req, res) => {
     );
     if (rows.length === 0) {
       await conn.rollback();
-      return res.status(404).json({ success: false, message: 'Transaksi penyewaan tidak ditemukan.' });
+      return sendError(res, 404, 'Transaksi penyewaan tidak ditemukan.', 'RENTAL_NOT_FOUND');
     }
 
     const rental = rows[0];
@@ -382,10 +360,7 @@ exports.deleteRental = async (req, res) => {
     await conn.query('DELETE FROM rentals WHERE id = ?', [rentalId]);
     await conn.commit();
 
-    return res.status(200).json({
-      success: true,
-      message: 'Transaksi penyewaan berhasil dihapus.'
-    });
+    return sendSuccess(res, 200, 'Transaksi penyewaan berhasil dihapus.');
   } catch (error) {
     if (conn) {
       try {
@@ -393,10 +368,7 @@ exports.deleteRental = async (req, res) => {
       } catch (_) {}
     }
     console.error('Delete Rental Error:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Gagal menghapus transaksi penyewaan.'
-    });
+    return sendError(res, 500, 'Gagal menghapus transaksi penyewaan.', 'INTERNAL_SERVER_ERROR');
   } finally {
     if (conn) conn.release();
   }

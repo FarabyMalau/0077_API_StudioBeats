@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { sendSuccess, sendError } = require('../utils/response');
 
 const VALID_STATUSES = ['Pending', 'Dikonfirmasi', 'Selesai', 'Dibatalkan'];
 const ALLOWED_TRANSITIONS = {
@@ -7,6 +8,9 @@ const ALLOWED_TRANSITIONS = {
   Selesai: [],
   Dibatalkan: []
 };
+const OPEN_HOUR = 8;
+const LAST_START_HOUR = 22;
+const MAX_END_HOUR = 24;
 const MAX_INT_SIGNED = 2147483647;
 
 function parseStrictPositiveInt(value) {
@@ -102,9 +106,9 @@ function formatBookingRow(row) {
 // GET /api/bookings?search=
 exports.getAllBookings = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const userId = Number(req.user.id);
     const isAdminUser = req.user.role === 'admin';
-    const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
 
     const baseSelect = `
       SELECT
@@ -151,63 +155,74 @@ exports.getAllBookings = async (req, res) => {
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const [rows] = await db.query(`${baseSelect} ${whereClause} ORDER BY b.id DESC`, params);
 
-    return res.status(200).json({
-      success: true,
-      message: 'Daftar booking studio berhasil diambil.',
-      data: rows.map(formatBookingRow)
-    });
+    return sendSuccess(
+      res,
+      200,
+      'Daftar booking studio berhasil diambil.',
+      rows.map(formatBookingRow)
+    );
   } catch (error) {
     console.error('Get Bookings Error:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Gagal mengambil data booking studio.'
-    });
+    return sendError(res, 500, 'Gagal mengambil data booking studio.', 'INTERNAL_SERVER_ERROR');
   }
 };
 
 // POST /api/bookings
 exports.createBooking = async (req, res) => {
   const body = req.body || {};
-  const userId = req.user.id;
+  const userId = Number(req.user.id);
   const studioId = parseStrictPositiveInt(body.studio_id);
   const bookingDate = parseDateOnly(body.booking_date);
   const startTime = parseHourTime(body.start_time);
   const durationHours = parseStrictPositiveInt(body.duration_hours);
 
   if (!studioId) {
-    return res.status(400).json({ success: false, message: 'ID studio tidak valid.' });
+    return sendError(res, 400, 'ID studio tidak valid.', 'INVALID_STUDIO_ID');
   }
   if (!bookingDate) {
-    return res.status(400).json({
-      success: false,
-      message: 'Format tanggal booking wajib YYYY-MM-DD dan valid.'
-    });
+    return sendError(
+      res,
+      400,
+      'Format tanggal booking wajib YYYY-MM-DD dan valid.',
+      'INVALID_DATE'
+    );
   }
   if (!startTime) {
-    return res.status(400).json({
-      success: false,
-      message: 'Jam mulai wajib berformat jam bulat HH:00 (contoh: 09:00 atau 14:00).'
-    });
+    return sendError(
+      res,
+      400,
+      'Jam mulai wajib berformat jam bulat HH:00 (contoh: 09:00 atau 14:00).',
+      'INVALID_START_TIME'
+    );
   }
-  if (!durationHours || startTime.hour + durationHours > 24) {
-    return res.status(400).json({
-      success: false,
-      message: 'Durasi jam minimal 1 dan tidak boleh melewati jam 24:00 di hari yang sama.'
-    });
+  if (startTime.hour < OPEN_HOUR || startTime.hour > LAST_START_HOUR) {
+    return sendError(
+      res,
+      400,
+      `Jam mulai booking studio hanya tersedia pukul ${String(OPEN_HOUR).padStart(2, '0')}:00 sampai ${String(LAST_START_HOUR).padStart(2, '0')}:00.`,
+      'OUTSIDE_OPERATING_HOURS'
+    );
+  }
+  if (!durationHours || startTime.hour + durationHours > MAX_END_HOUR) {
+    return sendError(
+      res,
+      400,
+      'Durasi jam minimal 1 dan tidak boleh melewati jam 24:00 di hari yang sama.',
+      'INVALID_DURATION'
+    );
   }
 
   const nowJakarta = getNowJakarta();
   if (bookingDate < nowJakarta.date) {
-    return res.status(400).json({
-      success: false,
-      message: 'Tanggal booking tidak boleh di masa lalu.'
-    });
+    return sendError(res, 400, 'Tanggal booking tidak boleh di masa lalu.', 'PAST_DATE');
   }
   if (bookingDate === nowJakarta.date && startTime.hour <= nowJakarta.hour) {
-    return res.status(400).json({
-      success: false,
-      message: 'Jam mulai untuk hari ini harus lebih besar dari jam sekarang.'
-    });
+    return sendError(
+      res,
+      400,
+      'Jam mulai untuk hari ini harus lebih besar dari jam sekarang.',
+      'PAST_TIME'
+    );
   }
 
   const newStartSec = startTime.startSec;
@@ -219,30 +234,28 @@ exports.createBooking = async (req, res) => {
     conn = await db.getConnection();
     await conn.beginTransaction();
 
-    // Mengunci baris studio lebih dulu mencegah race condition booking bersamaan
     const [studioRows] = await conn.query(
       'SELECT id, name, price_per_hour, status FROM studios WHERE id = ? FOR UPDATE',
       [studioId]
     );
     if (studioRows.length === 0) {
       await conn.rollback();
-      return res.status(404).json({ success: false, message: 'Studio musik tidak ditemukan.' });
+      return sendError(res, 404, 'Studio musik tidak ditemukan.', 'STUDIO_NOT_FOUND');
     }
 
     const studio = studioRows[0];
     if (Number(studio.price_per_hour) <= 0) {
       await conn.rollback();
-      return res.status(400).json({
-        success: false,
-        message: 'Tarif studio tidak valid.'
-      });
+      return sendError(res, 400, 'Tarif studio tidak valid.', 'INVALID_STUDIO_PRICE');
     }
     if (studio.status !== 'Tersedia') {
       await conn.rollback();
-      return res.status(409).json({
-        success: false,
-        message: `Studio "${studio.name}" sedang ${studio.status} dan tidak dapat dipesan.`
-      });
+      return sendError(
+        res,
+        409,
+        `Studio "${studio.name}" sedang ${studio.status} dan tidak dapat dipesan.`,
+        'STUDIO_UNAVAILABLE'
+      );
     }
 
     const [conflicts] = await conn.query(
@@ -257,19 +270,23 @@ exports.createBooking = async (req, res) => {
     );
     if (conflicts.length > 0) {
       await conn.rollback();
-      return res.status(409).json({
-        success: false,
-        message: `Jadwal ${studio.name} pada ${bookingDate} (${startTime.displayTime}-${displayEnd}) sudah terisi.`
-      });
+      return sendError(
+        res,
+        409,
+        `Jadwal ${studio.name} pada ${bookingDate} (${startTime.displayTime}-${displayEnd}) sudah terisi.`,
+        'SCHEDULE_CONFLICT'
+      );
     }
 
     const totalPrice = Number(studio.price_per_hour) * durationHours;
     if (!Number.isSafeInteger(totalPrice) || totalPrice > MAX_INT_SIGNED) {
       await conn.rollback();
-      return res.status(400).json({
-        success: false,
-        message: 'Total harga melebihi batas maksimum transaksi.'
-      });
+      return sendError(
+        res,
+        400,
+        'Total harga melebihi batas maksimum transaksi.',
+        'PRICE_OVERFLOW'
+      );
     }
 
     const [result] = await conn.query(
@@ -279,16 +296,12 @@ exports.createBooking = async (req, res) => {
     );
 
     await conn.commit();
-    return res.status(201).json({
-      success: true,
-      message: 'Booking studio berhasil dibuat.',
-      data: {
-        id: result.insertId,
-        total_price: totalPrice,
-        duration_hours: durationHours,
-        end_time: displayEnd,
-        status: 'Pending'
-      }
+    return sendSuccess(res, 201, 'Booking studio berhasil dibuat.', {
+      id: result.insertId,
+      total_price: totalPrice,
+      duration_hours: durationHours,
+      end_time: displayEnd,
+      status: 'Pending'
     });
   } catch (error) {
     if (conn) {
@@ -297,10 +310,7 @@ exports.createBooking = async (req, res) => {
       } catch (_) {}
     }
     console.error('Create Booking Error:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Gagal membuat booking studio.'
-    });
+    return sendError(res, 500, 'Gagal membuat booking studio.', 'INTERNAL_SERVER_ERROR');
   } finally {
     if (conn) conn.release();
   }
@@ -311,17 +321,19 @@ exports.updateBooking = async (req, res) => {
   const body = req.body || {};
   const bookingId = parseStrictPositiveInt(req.params.id);
   const status = typeof body.status === 'string' ? body.status.trim() : '';
-  const userId = req.user.id;
+  const userId = Number(req.user.id);
   const isAdminUser = req.user.role === 'admin';
 
   if (!bookingId) {
-    return res.status(400).json({ success: false, message: 'ID booking tidak valid.' });
+    return sendError(res, 400, 'ID booking tidak valid.', 'INVALID_ID');
   }
   if (!VALID_STATUSES.includes(status)) {
-    return res.status(400).json({
-      success: false,
-      message: `Status tidak valid. Pilihan: ${VALID_STATUSES.join(', ')}.`
-    });
+    return sendError(
+      res,
+      400,
+      `Status tidak valid. Pilihan: ${VALID_STATUSES.join(', ')}.`,
+      'INVALID_STATUS'
+    );
   }
 
   let conn;
@@ -335,61 +347,52 @@ exports.updateBooking = async (req, res) => {
     );
     if (rows.length === 0) {
       await conn.rollback();
-      return res.status(404).json({ success: false, message: 'Data booking studio tidak ditemukan.' });
+      return sendError(res, 404, 'Data booking studio tidak ditemukan.', 'BOOKING_NOT_FOUND');
     }
 
     const booking = rows[0];
     if (!isAdminUser) {
-      if (Number(booking.user_id) !== Number(userId)) {
+      if (Number(booking.user_id) !== userId) {
         await conn.rollback();
-        return res.status(403).json({
-          success: false,
-          message: 'Anda tidak memiliki akses ke booking ini.'
-        });
+        return sendError(res, 403, 'Anda tidak memiliki akses ke booking ini.', 'FORBIDDEN');
       }
       if (status !== 'Dibatalkan') {
         await conn.rollback();
-        return res.status(403).json({
-          success: false,
-          message: 'Customer hanya dapat membatalkan booking.'
-        });
+        return sendError(res, 403, 'Customer hanya dapat membatalkan booking.', 'FORBIDDEN');
       }
       if (booking.status !== 'Pending') {
         await conn.rollback();
-        return res.status(400).json({
-          success: false,
-          message: 'Booking hanya dapat dibatalkan saat status masih Pending.'
-        });
+        return sendError(
+          res,
+          400,
+          'Booking hanya dapat dibatalkan saat status masih Pending.',
+          'CANNOT_CANCEL'
+        );
       }
     }
 
     if (booking.status === status) {
       await conn.rollback();
-      return res.status(400).json({
-        success: false,
-        message: `Status booking sudah "${status}".`
-      });
+      return sendError(res, 400, `Status booking sudah "${status}".`, 'STATUS_UNCHANGED');
     }
 
     const nextAllowed = ALLOWED_TRANSITIONS[booking.status] || [];
     if (!nextAllowed.includes(status)) {
       await conn.rollback();
-      return res.status(400).json({
-        success: false,
-        message:
-          nextAllowed.length === 0
-            ? `Booking sudah berstatus "${booking.status}" (status akhir) dan tidak dapat diubah lagi.`
-            : `Perubahan status dari "${booking.status}" ke "${status}" tidak diperbolehkan.`
-      });
+      return sendError(
+        res,
+        400,
+        nextAllowed.length === 0
+          ? `Booking sudah berstatus "${booking.status}" (status akhir) dan tidak dapat diubah lagi.`
+          : `Perubahan status dari "${booking.status}" ke "${status}" tidak diperbolehkan.`,
+        'INVALID_TRANSITION'
+      );
     }
 
     await conn.query('UPDATE studio_bookings SET status = ? WHERE id = ?', [status, bookingId]);
     await conn.commit();
 
-    return res.status(200).json({
-      success: true,
-      message: `Status booking berhasil diubah menjadi "${status}".`
-    });
+    return sendSuccess(res, 200, `Status booking berhasil diubah menjadi "${status}".`);
   } catch (error) {
     if (conn) {
       try {
@@ -397,10 +400,7 @@ exports.updateBooking = async (req, res) => {
       } catch (_) {}
     }
     console.error('Update Booking Error:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Gagal memperbarui status booking studio.'
-    });
+    return sendError(res, 500, 'Gagal memperbarui status booking studio.', 'INTERNAL_SERVER_ERROR');
   } finally {
     if (conn) conn.release();
   }
@@ -410,23 +410,17 @@ exports.updateBooking = async (req, res) => {
 exports.deleteBooking = async (req, res) => {
   const bookingId = parseStrictPositiveInt(req.params.id);
   if (!bookingId) {
-    return res.status(400).json({ success: false, message: 'ID booking tidak valid.' });
+    return sendError(res, 400, 'ID booking tidak valid.', 'INVALID_ID');
   }
 
   try {
     const [result] = await db.query('DELETE FROM studio_bookings WHERE id = ?', [bookingId]);
     if (result.affectedRows === 0) {
-      return res.status(404).json({ success: false, message: 'Data booking studio tidak ditemukan.' });
+      return sendError(res, 404, 'Data booking studio tidak ditemukan.', 'BOOKING_NOT_FOUND');
     }
-    return res.status(200).json({
-      success: true,
-      message: 'Data booking studio berhasil dihapus.'
-    });
+    return sendSuccess(res, 200, 'Data booking studio berhasil dihapus.');
   } catch (error) {
     console.error('Delete Booking Error:', error);
-    return res.status(500).json({
-      success: false,
-      message: 'Gagal menghapus data booking studio.'
-    });
+    return sendError(res, 500, 'Gagal menghapus data booking studio.', 'INTERNAL_SERVER_ERROR');
   }
 };
